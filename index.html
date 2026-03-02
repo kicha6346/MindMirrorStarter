@@ -1,0 +1,851 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MindMirror — AI Burnout Shield for Developers</title>
+  <meta name="description" content="MindMirror is an AI-powered Chrome extension that passively detects, tracks, and mitigates software developer burnout before it happens." />
+
+  <!-- Google Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
+
+  <!-- Tailwind CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            inter: ['Inter', 'sans-serif'],
+            space: ['Space Grotesk', 'sans-serif'],
+          },
+          colors: {
+            violet: {
+              400: '#a78bfa',
+              500: '#8b5cf6',
+              600: '#7c3aed',
+            },
+            indigo: {
+              400: '#818cf8',
+              500: '#6366f1',
+            },
+            fuchsia: {
+              400: '#e879f9',
+              500: '#d946ef',
+            },
+          },
+          animation: {
+            'float': 'float 6s ease-in-out infinite',
+            'float-delay': 'float 6s ease-in-out 2s infinite',
+            'pulse-glow': 'pulse-glow 3s ease-in-out infinite',
+            'gradient-x': 'gradient-x 6s ease infinite',
+            'fade-up': 'fade-up 0.6s ease forwards',
+            'shimmer': 'shimmer 2.5s linear infinite',
+          },
+          keyframes: {
+            float: {
+              '0%, 100%': { transform: 'translateY(0px)' },
+              '50%': { transform: 'translateY(-14px)' },
+            },
+            'pulse-glow': {
+              '0%, 100%': { opacity: '0.4', transform: 'scale(1)' },
+              '50%': { opacity: '0.8', transform: 'scale(1.05)' },
+            },
+            'gradient-x': {
+              '0%, 100%': { 'background-position': '0% 50%' },
+              '50%': { 'background-position': '100% 50%' },
+            },
+            'fade-up': {
+              '0%': { opacity: '0', transform: 'translateY(30px)' },
+              '100%': { opacity: '1', transform: 'translateY(0)' },
+            },
+            shimmer: {
+              '0%': { 'background-position': '-200% 0' },
+              '100%': { 'background-position': '200% 0' },
+            },
+          },
+        },
+      },
+    };
+  </script>
+
+  <style>
+    * { box-sizing: border-box; }
+
+    html { scroll-behavior: smooth; }
+
+    body {
+      background-color: #07080f;
+      font-family: 'Inter', sans-serif;
+      color: #e2e8f0;
+      overflow-x: hidden;
+    }
+
+    /* ── Noise grain overlay ─────────────────────────── */
+    body::before {
+      content: '';
+      position: fixed;
+      inset: 0;
+      background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)' opacity='0.04'/%3E%3C/svg%3E");
+      pointer-events: none;
+      z-index: 9999;
+      opacity: 0.35;
+    }
+
+    /* ── Background mesh blobs ───────────────────────── */
+    .bg-blob {
+      position: fixed;
+      border-radius: 50%;
+      filter: blur(120px);
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    /* ── Glass card ──────────────────────────────────── */
+    .glass {
+      background: rgba(255, 255, 255, 0.035);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      border: 1px solid rgba(255, 255, 255, 0.07);
+      border-radius: 20px;
+    }
+
+    .glass-strong {
+      background: rgba(255, 255, 255, 0.06);
+      backdrop-filter: blur(24px);
+      -webkit-backdrop-filter: blur(24px);
+      border: 1px solid rgba(139, 92, 246, 0.2);
+      border-radius: 20px;
+    }
+
+    /* ── Gradient text ───────────────────────────────── */
+    .grad-text {
+      background: linear-gradient(135deg, #a78bfa 0%, #818cf8 40%, #e879f9 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+    }
+
+    .grad-text-blue {
+      background: linear-gradient(135deg, #60a5fa 0%, #a78bfa 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+    }
+
+    /* ── Glowing CTA buttons ─────────────────────────── */
+    .btn-primary {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      padding: 14px 30px;
+      border-radius: 12px;
+      font-weight: 700;
+      font-size: 0.95rem;
+      letter-spacing: 0.01em;
+      background: linear-gradient(135deg, #7c3aed, #6366f1);
+      color: #fff;
+      border: none;
+      cursor: pointer;
+      text-decoration: none;
+      transition: transform 0.2s ease, box-shadow 0.2s ease;
+      box-shadow: 0 0 30px rgba(139, 92, 246, 0.45), 0 4px 20px rgba(99, 102, 241, 0.3);
+      overflow: hidden;
+    }
+    .btn-primary::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(135deg, rgba(255,255,255,0.15), transparent);
+      opacity: 0;
+      transition: opacity 0.2s;
+    }
+    .btn-primary:hover::before { opacity: 1; }
+    .btn-primary:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 0 50px rgba(139, 92, 246, 0.65), 0 8px 30px rgba(99, 102, 241, 0.4);
+    }
+    .btn-primary:active { transform: translateY(0); }
+
+    .btn-secondary {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      padding: 14px 30px;
+      border-radius: 12px;
+      font-weight: 600;
+      font-size: 0.95rem;
+      background: rgba(255,255,255,0.06);
+      backdrop-filter: blur(10px);
+      color: #c4b5fd;
+      border: 1px solid rgba(139, 92, 246, 0.35);
+      cursor: pointer;
+      text-decoration: none;
+      transition: all 0.2s ease;
+    }
+    .btn-secondary:hover {
+      background: rgba(139,92,246,0.15);
+      border-color: rgba(139,92,246,0.6);
+      transform: translateY(-2px);
+      color: #ede9fe;
+    }
+
+    /* ── Feature card hover ──────────────────────────── */
+    .feature-card {
+      transition: transform 0.3s ease, box-shadow 0.3s ease, border-color 0.3s ease;
+    }
+    .feature-card:hover {
+      transform: translateY(-6px);
+      box-shadow: 0 20px 60px rgba(139, 92, 246, 0.15);
+      border-color: rgba(139, 92, 246, 0.35);
+    }
+
+    /* ── Step line connector ─────────────────────────── */
+    .step-connector {
+      width: 2px;
+      height: 50px;
+      background: linear-gradient(to bottom, rgba(139,92,246,0.6), rgba(99,102,241,0.1));
+      margin: 0 auto;
+    }
+
+    /* ── Glow orb ────────────────────────────────────── */
+    .glow-orb {
+      width: 36px;
+      height: 36px;
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 800;
+      font-size: 0.85rem;
+      flex-shrink: 0;
+    }
+
+    /* ── Warning / Note banner ───────────────────────── */
+    .judge-note {
+      border-left: 4px solid;
+      border-radius: 12px;
+      padding: 20px 24px;
+    }
+
+    /* ── Scrollbar ───────────────────────────────────── */
+    ::-webkit-scrollbar { width: 6px; }
+    ::-webkit-scrollbar-track { background: #07080f; }
+    ::-webkit-scrollbar-thumb { background: #4c1d95; border-radius: 3px; }
+    ::-webkit-scrollbar-thumb:hover { background: #7c3aed; }
+
+    /* ── Code snippet inline ─────────────────────────── */
+    code {
+      background: rgba(139, 92, 246, 0.15);
+      border: 1px solid rgba(139, 92, 246, 0.2);
+      padding: 2px 8px;
+      border-radius: 6px;
+      font-family: 'Space Mono', monospace;
+      font-size: 0.88em;
+      color: #c4b5fd;
+    }
+
+    /* ── Intersection observer fade in ──────────────── */
+    .reveal {
+      opacity: 0;
+      transform: translateY(30px);
+      transition: opacity 0.7s ease, transform 0.7s ease;
+    }
+    .reveal.visible {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    /* ── Nav glass ───────────────────────────────────── */
+    #navbar {
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
+      border-bottom: 1px solid rgba(255,255,255,0.05);
+      transition: background 0.3s;
+    }
+
+    /* ── Score badge ─────────────────────────────────── */
+    .score-ring {
+      background: conic-gradient(
+        #a78bfa 0% 72%,
+        rgba(255,255,255,0.05) 72% 100%
+      );
+      border-radius: 50%;
+      padding: 5px;
+    }
+    .score-ring-inner {
+      background: #0d0e1a;
+      border-radius: 50%;
+      width: 100%;
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+    }
+
+    /* ── Shimmer button ──────────────────────────────── */
+    .shimmer-line {
+      background: linear-gradient(
+        90deg,
+        transparent 0%,
+        rgba(255,255,255,0.1) 50%,
+        transparent 100%
+      );
+      background-size: 200% 100%;
+      animation: shimmer 2.5s linear infinite;
+    }
+
+    /* ── Tag pill ────────────────────────────────────── */
+    .tag {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 12px;
+      background: rgba(139, 92, 246, 0.12);
+      border: 1px solid rgba(139, 92, 246, 0.25);
+      border-radius: 99px;
+      font-size: 0.75rem;
+      font-weight: 600;
+      color: #c4b5fd;
+      letter-spacing: 0.04em;
+    }
+  </style>
+</head>
+<body class="font-inter min-h-screen">
+
+  <!-- ── Background blobs ──────────────────────────── -->
+  <div class="bg-blob w-[700px] h-[700px] bg-violet-600 opacity-10 top-[-200px] left-[-200px] animate-pulse-glow"></div>
+  <div class="bg-blob w-[600px] h-[600px] bg-indigo-500 opacity-[0.07] top-[30%] right-[-150px] animate-pulse-glow" style="animation-delay:1.5s"></div>
+  <div class="bg-blob w-[500px] h-[500px] bg-fuchsia-500 opacity-[0.06] bottom-[10%] left-[20%] animate-pulse-glow" style="animation-delay:3s"></div>
+
+  <!-- ─────────────────────────────────────────────── -->
+  <!--  NAV                                            -->
+  <!-- ─────────────────────────────────────────────── -->
+  <nav id="navbar" class="fixed top-0 left-0 right-0 z-50 bg-[rgba(7,8,15,0.7)] py-4 px-6 flex items-center justify-between">
+    <div class="flex items-center gap-3">
+      <!-- Logo mark -->
+      <div class="w-9 h-9 rounded-xl flex items-center justify-center" style="background:linear-gradient(135deg,#7c3aed,#6366f1)">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2.5">
+          <circle cx="12" cy="12" r="10"/>
+          <path d="M12 8v4l3 3"/>
+        </svg>
+      </div>
+      <span class="font-space font-bold text-lg tracking-tight text-white">Mind<span class="grad-text">Mirror</span></span>
+    </div>
+    <div class="hidden md:flex items-center gap-8 text-sm text-slate-400 font-medium">
+      <a href="#features" class="hover:text-violet-400 transition-colors">Features</a>
+      <a href="#install" class="hover:text-violet-400 transition-colors">Install</a>
+      <a href="#notes" class="hover:text-violet-400 transition-colors">Judge Notes</a>
+    </div>
+    <a href="#install" class="btn-primary text-sm py-2 px-5">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+      Install
+    </a>
+  </nav>
+
+  <!-- ─────────────────────────────────────────────── -->
+  <!--  HERO                                           -->
+  <!-- ─────────────────────────────────────────────── -->
+  <section class="relative z-10 min-h-screen flex flex-col items-center justify-center text-center px-6 pt-28 pb-20">
+
+    <!-- Badge pill -->
+    <div class="tag mb-6 animate-[fade-up_0.5s_ease_forwards]">
+      <span class="w-1.5 h-1.5 rounded-full bg-violet-400 animate-pulse"></span>
+      AI-Powered · Chrome Extension · For Developers
+    </div>
+
+    <!-- Headline -->
+    <h1 class="font-space font-bold text-5xl sm:text-6xl md:text-7xl leading-tight tracking-tight text-white max-w-4xl mx-auto mb-6" style="animation: fade-up 0.7s ease 0.1s both">
+      Your browser knows you're<br/>
+      <span class="grad-text">burning out.</span><br/>
+      <span class="text-slate-300 text-4xl sm:text-5xl font-semibold">We stop it before it happens.</span>
+    </h1>
+
+    <!-- Sub-headline -->
+    <p class="text-slate-400 text-lg sm:text-xl max-w-2xl mx-auto mb-10 leading-relaxed" style="animation: fade-up 0.7s ease 0.2s both">
+      MindMirror passively watches your digital footprint — calendar density, GitHub commits, doomscrolling volume — and deploys intelligent AI interventions to protect your mental health.
+    </p>
+
+    <!-- CTA Buttons -->
+    <div class="flex flex-col sm:flex-row gap-4 items-center justify-center mb-16" style="animation: fade-up 0.7s ease 0.3s both">
+      <a id="download-btn" href="MindMirrorExtension.zip" download class="btn-primary text-base py-3.5 px-8">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+        Download Extension (.zip)
+      </a>
+      <a href="https://github.com/kicha6346/MindMirror" target="_blank" rel="noopener" class="btn-secondary text-base py-3.5 px-8">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.531 1.032 1.531 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0 1 12 6.844a9.59 9.59 0 0 1 2.504.337c1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.202 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.942.359.31.678.921.678 1.856 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.02 10.02 0 0 0 22 12.017C22 6.484 17.522 2 12 2z"/></svg>
+        View on GitHub
+      </a>
+    </div>
+
+    <!-- Mock dashboard preview widget -->
+    <div class="relative max-w-3xl w-full mx-auto" style="animation: fade-up 0.8s ease 0.4s both">
+      <!-- Glow under card -->
+      <div class="absolute inset-0 rounded-3xl blur-3xl" style="background:radial-gradient(ellipse at 50% 100%, rgba(139,92,246,0.25) 0%, transparent 70%); transform: translateY(20px)"></div>
+      <div class="glass-strong p-6 sm:p-8 relative">
+        <!-- Top bar -->
+        <div class="flex items-center gap-2 mb-5">
+          <div class="w-3 h-3 rounded-full bg-red-500 opacity-70"></div>
+          <div class="w-3 h-3 rounded-full bg-yellow-500 opacity-70"></div>
+          <div class="w-3 h-3 rounded-full bg-green-500 opacity-70"></div>
+          <div class="ml-4 text-xs text-slate-500 font-mono">MindMirror Dashboard</div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <!-- Burnout Score Ring -->
+          <div class="glass rounded-xl p-4 flex flex-col items-center gap-3">
+            <span class="text-xs text-slate-500 uppercase tracking-widest font-semibold">Burnout Score</span>
+            <div class="score-ring w-20 h-20">
+              <div class="score-ring-inner">
+                <span class="text-2xl font-bold grad-text">72</span>
+                <span class="text-[10px] text-slate-500">/ 100</span>
+              </div>
+            </div>
+            <span class="text-xs text-orange-400 font-semibold">⚠ High Risk</span>
+          </div>
+
+          <!-- Today stats -->
+          <div class="glass rounded-xl p-4 col-span-2">
+            <div class="text-xs text-slate-500 uppercase tracking-widest font-semibold mb-3">Today's Activity</div>
+            <div class="space-y-3">
+              <div>
+                <div class="flex justify-between text-xs mb-1">
+                  <span class="text-slate-300">Work Focus</span>
+                  <span class="text-violet-400 font-semibold">5h 12m</span>
+                </div>
+                <div class="h-1.5 bg-white/5 rounded-full overflow-hidden">
+                  <div class="h-full rounded-full bg-gradient-to-r from-violet-500 to-indigo-400" style="width:67%"></div>
+                </div>
+              </div>
+              <div>
+                <div class="flex justify-between text-xs mb-1">
+                  <span class="text-slate-300">Doomscrolling</span>
+                  <span class="text-fuchsia-400 font-semibold">1h 47m</span>
+                </div>
+                <div class="h-1.5 bg-white/5 rounded-full overflow-hidden">
+                  <div class="h-full rounded-full bg-gradient-to-r from-fuchsia-500 to-pink-400" style="width:43%"></div>
+                </div>
+              </div>
+              <div>
+                <div class="flex justify-between text-xs mb-1">
+                  <span class="text-slate-300">GitHub Commits</span>
+                  <span class="text-green-400 font-semibold">14 today</span>
+                </div>
+                <div class="h-1.5 bg-white/5 rounded-full overflow-hidden">
+                  <div class="h-full rounded-full bg-gradient-to-r from-emerald-500 to-teal-400" style="width:85%"></div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- AI insight strip -->
+        <div class="mt-4 glass rounded-xl p-4 border border-violet-500/20 flex gap-3 items-start">
+          <div class="w-8 h-8 rounded-lg flex items-center justify-center flex-shrink-0" style="background:linear-gradient(135deg,#7c3aed,#6366f1)">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/></svg>
+          </div>
+          <div>
+            <div class="text-xs font-semibold text-violet-300 mb-1">🤖 Gemini Mirror Insight</div>
+            <p class="text-xs text-slate-400 leading-relaxed">"You pushed 14 commits and browsed GitHub past midnight 3 nights in a row. You're entering a dangerous Sleep Debt cycle — consider enabling Monochrome mode tonight."</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ─────────────────────────────────────────────── -->
+  <!--  WHAT IS IT                                     -->
+  <!-- ─────────────────────────────────────────────── -->
+  <section id="features" class="relative z-10 py-24 px-6">
+    <div class="max-w-6xl mx-auto">
+
+      <div class="text-center mb-16 reveal">
+        <div class="tag mx-auto mb-4">Core Architecture</div>
+        <h2 class="font-space font-bold text-4xl sm:text-5xl text-white mb-4">
+          What is <span class="grad-text">MindMirror</span>?
+        </h2>
+        <p class="text-slate-400 text-lg max-w-2xl mx-auto">
+          A full-stack AI system — Chrome extension + Next.js dashboard — that builds an intelligent picture of your mental exhaustion without you lifting a finger.
+        </p>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+
+        <!-- Feature 1 -->
+        <div class="glass feature-card p-6 reveal">
+          <div class="w-12 h-12 rounded-2xl mb-5 flex items-center justify-center" style="background:linear-gradient(135deg,rgba(124,58,237,0.3),rgba(99,102,241,0.15));border:1px solid rgba(124,58,237,0.3)">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#a78bfa" stroke-width="2"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>
+          </div>
+          <h3 class="font-space font-bold text-lg text-white mb-2">Ambient Burnout Score</h3>
+          <p class="text-slate-400 text-sm leading-relaxed">A live 0–100 Burnout Risk Score computed from 5 weighted signals: calendar meeting load, GitHub commits, LeetCode difficulty, break deficits, and night-time coding activity.</p>
+          <div class="mt-4 flex flex-wrap gap-2">
+            <span class="tag text-[11px]">40% Work Intensity</span>
+            <span class="tag text-[11px]">25% Recovery</span>
+          </div>
+        </div>
+
+        <!-- Feature 2 -->
+        <div class="glass feature-card p-6 reveal" style="transition-delay:0.1s">
+          <div class="w-12 h-12 rounded-2xl mb-5 flex items-center justify-center" style="background:linear-gradient(135deg,rgba(217,70,239,0.3),rgba(139,92,246,0.15));border:1px solid rgba(217,70,239,0.3)">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#e879f9" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M12 8v4l3 3"/></svg>
+          </div>
+          <h3 class="font-space font-bold text-lg text-white mb-2">Browser Tracking Engine</h3>
+          <p class="text-slate-400 text-sm leading-relaxed">Silently logs every URL, time-on-tab, and category. The Chrome extension batches and posts data to the Next.js API every minute. Fully categorizable by the user.</p>
+          <div class="mt-4 flex flex-wrap gap-2">
+            <span class="tag text-[11px]">🔒 Private</span>
+            <span class="tag text-[11px]">Custom Rules</span>
+          </div>
+        </div>
+
+        <!-- Feature 3 -->
+        <div class="glass feature-card p-6 reveal" style="transition-delay:0.2s">
+          <div class="w-12 h-12 rounded-2xl mb-5 flex items-center justify-center" style="background:linear-gradient(135deg,rgba(59,130,246,0.3),rgba(139,92,246,0.15));border:1px solid rgba(59,130,246,0.3)">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#60a5fa" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 9h6M9 12h6M9 15h4"/></svg>
+          </div>
+          <h3 class="font-space font-bold text-lg text-white mb-2">Dynamic Monochrome Mode</h3>
+          <p class="text-slate-400 text-sm leading-relaxed">When your burnout score exceeds 75, the extension drains color from social media tabs using <code>filter: grayscale(100%)</code> — naturally reducing dopamine spikes without you noticing.</p>
+          <div class="mt-4 flex flex-wrap gap-2">
+            <span class="tag text-[11px]">Auto-Triggers</span>
+            <span class="tag text-[11px]">Score &gt; 75</span>
+          </div>
+        </div>
+
+        <!-- Feature 4 -->
+        <div class="glass feature-card p-6 reveal" style="transition-delay:0.3s">
+          <div class="w-12 h-12 rounded-2xl mb-5 flex items-center justify-center" style="background:linear-gradient(135deg,rgba(239,68,68,0.3),rgba(217,70,239,0.15));border:1px solid rgba(239,68,68,0.3)">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#f87171" stroke-width="2"><path d="M18.364 18.364A9 9 0 005.636 5.636m12.728 12.728A9 9 0 015.636 5.636m12.728 12.728L5.636 5.636"/></svg>
+          </div>
+          <h3 class="font-space font-bold text-lg text-white mb-2">Anti-Doomscroll Blocklist</h3>
+          <p class="text-slate-400 text-sm leading-relaxed">Add domains to your blocklist and MindMirror forcefully hijacks them when overused — redirecting to a calming breathing-exercise screen instead. Stored in Supabase.</p>
+          <div class="mt-4 flex flex-wrap gap-2">
+            <span class="tag text-[11px]">☁ Supabase</span>
+            <span class="tag text-[11px]">🌬 Breathing Mode</span>
+          </div>
+        </div>
+
+        <!-- Feature 5 -->
+        <div class="glass feature-card p-6 reveal" style="transition-delay:0.4s">
+          <div class="w-12 h-12 rounded-2xl mb-5 flex items-center justify-center" style="background:linear-gradient(135deg,rgba(16,185,129,0.3),rgba(99,102,241,0.15));border:1px solid rgba(16,185,129,0.3)">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#34d399" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+          </div>
+          <h3 class="font-space font-bold text-lg text-white mb-2">Smart Pomodoro Timer</h3>
+          <p class="text-slate-400 text-sm leading-relaxed">Built-in Deep Focus sessions in the extension popup. Tab-Switch Penalty Logging auto-reduces your Focus Score if you sneak into entertainment tabs mid-session.</p>
+          <div class="mt-4 flex flex-wrap gap-2">
+            <span class="tag text-[11px]">🍅 Pomodoro</span>
+            <span class="tag text-[11px]">Penalty System</span>
+          </div>
+        </div>
+
+        <!-- Feature 6 -->
+        <div class="glass feature-card p-6 reveal" style="transition-delay:0.5s">
+          <div class="w-12 h-12 rounded-2xl mb-5 flex items-center justify-center" style="background:linear-gradient(135deg,rgba(139,92,246,0.4),rgba(217,70,239,0.2));border:1px solid rgba(139,92,246,0.5)">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#a78bfa" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+          </div>
+          <h3 class="font-space font-bold text-lg text-white mb-2">🤖 Mirror Mode — Gemini AI</h3>
+          <p class="text-slate-400 text-sm leading-relaxed">Google Gemini Pro reads your week's exact data — commits, night hours, distraction patterns — and returns a personalized, conversational burnout coaching insight card.</p>
+          <div class="mt-4 flex flex-wrap gap-2">
+            <span class="tag text-[11px]">Gemini Pro API</span>
+            <span class="tag text-[11px]">Hyper-Personalized</span>
+          </div>
+        </div>
+
+        <!-- Feature 7 – Integrations (full width) -->
+        <div class="glass feature-card p-6 sm:col-span-2 lg:col-span-3 reveal" style="transition-delay:0.1s">
+          <div class="flex flex-col sm:flex-row gap-6 items-start">
+            <div class="w-12 h-12 rounded-2xl flex-shrink-0 flex items-center justify-center" style="background:linear-gradient(135deg,rgba(251,191,36,0.3),rgba(239,68,68,0.15));border:1px solid rgba(251,191,36,0.3)">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fbbf24" stroke-width="2"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
+            </div>
+            <div class="flex-1">
+              <h3 class="font-space font-bold text-lg text-white mb-2">Seamless Third-Party Integrations</h3>
+              <p class="text-slate-400 text-sm leading-relaxed mb-4">MindMirror automatically pulls data from the services you already use — no manual entry required.</p>
+              <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                <div class="glass rounded-xl p-4 flex gap-3 items-start">
+                  <span class="text-xl">📅</span>
+                  <div>
+                    <div class="font-semibold text-sm text-white">Google Calendar</div>
+                    <div class="text-xs text-slate-400">Pulls meeting minutes via OAuth 2.0 to measure time lost to Zoom calls</div>
+                  </div>
+                </div>
+                <div class="glass rounded-xl p-4 flex gap-3 items-start">
+                  <span class="text-xl">💻</span>
+                  <div>
+                    <div class="font-semibold text-sm text-white">GitHub API</div>
+                    <div class="text-xs text-slate-400">GraphQL/REST tracking of daily commits. Heavy days increase Work Intensity risk</div>
+                  </div>
+                </div>
+                <div class="glass rounded-xl p-4 flex gap-3 items-start">
+                  <span class="text-xl">🧩</span>
+                  <div>
+                    <div class="font-semibold text-sm text-white">LeetCode API</div>
+                    <div class="text-xs text-slate-400">Reverse-engineered GraphQL to track algorithmic problem-solving exhaustion</div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+      </div>
+    </div>
+  </section>
+
+  <!-- ─────────────────────────────────────────────── -->
+  <!--  INSTALLATION GUIDE                             -->
+  <!-- ─────────────────────────────────────────────── -->
+  <section id="install" class="relative z-10 py-24 px-6">
+    <!-- Section glow -->
+    <div class="absolute left-1/2 -translate-x-1/2 top-0 w-px h-full bg-gradient-to-b from-transparent via-violet-500/30 to-transparent pointer-events-none"></div>
+
+    <div class="max-w-2xl mx-auto text-center mb-16 reveal">
+      <div class="tag mx-auto mb-4">Chrome Extension</div>
+      <h2 class="font-space font-bold text-4xl sm:text-5xl text-white mb-4">
+        Install in <span class="grad-text">60 seconds</span>
+      </h2>
+      <p class="text-slate-400 text-lg">No Chrome Web Store needed. Install directly as an unpacked extension in developer mode.</p>
+    </div>
+
+    <div class="max-w-xl mx-auto relative">
+
+      <!-- Step 1 -->
+      <div class="flex gap-5 items-start reveal">
+        <div class="flex flex-col items-center">
+          <div class="glow-orb text-white" style="background:linear-gradient(135deg,#7c3aed,#6366f1);box-shadow:0 0 20px rgba(139,92,246,0.5)">1</div>
+          <div class="step-connector mt-2"></div>
+        </div>
+        <div class="glass-strong p-5 flex-1 mb-0">
+          <h3 class="font-space font-semibold text-white mb-1">Download the Extension</h3>
+          <p class="text-slate-400 text-sm leading-relaxed mb-3">Click the button below to download the <code>.zip</code> file containing the MindMirror Chrome extension.</p>
+          <a href="MindMirrorExtension.zip" download class="btn-primary text-sm py-2.5 px-5 inline-flex">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+            Download MindMirrorExtension.zip
+          </a>
+        </div>
+      </div>
+
+      <!-- Step 2 -->
+      <div class="flex gap-5 items-start reveal" style="transition-delay:0.1s">
+        <div class="flex flex-col items-center">
+          <div class="glow-orb text-white" style="background:linear-gradient(135deg,#7c3aed,#6366f1);box-shadow:0 0 20px rgba(139,92,246,0.5)">2</div>
+          <div class="step-connector mt-2"></div>
+        </div>
+        <div class="glass p-5 flex-1 mb-0">
+          <h3 class="font-space font-semibold text-white mb-1">Extract the ZIP</h3>
+          <p class="text-slate-400 text-sm leading-relaxed">Right-click the downloaded file → <strong class="text-slate-300">Extract All…</strong>. Remember where you extract it — you'll need to point Chrome at the folder.</p>
+        </div>
+      </div>
+
+      <!-- Step 3 -->
+      <div class="flex gap-5 items-start reveal" style="transition-delay:0.2s">
+        <div class="flex flex-col items-center">
+          <div class="glow-orb text-white" style="background:linear-gradient(135deg,#7c3aed,#6366f1);box-shadow:0 0 20px rgba(139,92,246,0.5)">3</div>
+          <div class="step-connector mt-2"></div>
+        </div>
+        <div class="glass p-5 flex-1 mb-0">
+          <h3 class="font-space font-semibold text-white mb-1">Open Chrome Extensions</h3>
+          <p class="text-slate-400 text-sm leading-relaxed mb-2">Navigate to <code>chrome://extensions/</code> in your Chrome browser.</p>
+          <p class="text-slate-400 text-sm">Toggle the <strong class="text-violet-300">Developer mode</strong> switch in the top-right corner so it's <strong class="text-green-400">ON</strong>.</p>
+        </div>
+      </div>
+
+      <!-- Step 4 -->
+      <div class="flex gap-5 items-start reveal" style="transition-delay:0.3s">
+        <div class="flex flex-col items-center">
+          <div class="glow-orb text-white" style="background:linear-gradient(135deg,#7c3aed,#6366f1);box-shadow:0 0 20px rgba(139,92,246,0.5)">4</div>
+        </div>
+        <div class="glass p-5 flex-1">
+          <h3 class="font-space font-semibold text-white mb-1">Load Unpacked</h3>
+          <p class="text-slate-400 text-sm leading-relaxed">Click <strong class="text-violet-300">Load unpacked</strong> → select the <strong class="text-slate-200">extracted folder</strong> (the one that contains a <code>manifest.json</code> inside). MindMirror will appear in your extension list. 🎉</p>
+        </div>
+      </div>
+
+    </div>
+  </section>
+
+  <!-- ─────────────────────────────────────────────── -->
+  <!--  JUDGE NOTES (CRITICAL)                         -->
+  <!-- ─────────────────────────────────────────────── -->
+  <section id="notes" class="relative z-10 py-24 px-6">
+    <div class="max-w-3xl mx-auto">
+
+      <div class="text-center mb-12 reveal">
+        <div class="tag mx-auto mb-4" style="background:rgba(239,68,68,0.12);border-color:rgba(239,68,68,0.3);color:#fca5a5">
+          <span class="w-1.5 h-1.5 rounded-full bg-red-400 animate-pulse"></span>
+          For Hackathon Judges
+        </div>
+        <h2 class="font-space font-bold text-4xl sm:text-5xl text-white mb-4">
+          Please read <span style="background:linear-gradient(135deg,#f87171,#fb923c);-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text">before judging</span>
+        </h2>
+        <p class="text-slate-400 text-lg">Two critical notes that will make or break your evaluation experience.</p>
+      </div>
+
+      <div class="space-y-5">
+
+        <!-- Note 1: VPN -->
+        <div class="reveal" style="transition-delay:0.1s">
+          <div class="judge-note" style="background:rgba(251,191,36,0.07);border-color:#fbbf24;border-radius:16px">
+            <div class="flex items-start gap-4">
+              <div class="text-3xl mt-0.5">🌐</div>
+              <div>
+                <div class="font-space font-bold text-lg text-amber-300 mb-2">Google Login / OAuth Connection Issue</div>
+                <p class="text-slate-300 text-sm leading-relaxed">
+                  If the <strong class="text-amber-200">Google account login does not connect</strong> or throws an error, please try <strong class="text-amber-200">turning on a VPN</strong> and retrying.
+                </p>
+                <p class="text-slate-400 text-sm leading-relaxed mt-2">
+                  This is a known issue related to regional Supabase database connection limits during the testing phase. A VPN (any region) resolves it immediately.
+                </p>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Note 2: Experience -->
+        <div class="reveal" style="transition-delay:0.2s">
+          <div class="judge-note" style="background:rgba(139,92,246,0.08);border-color:#8b5cf6;border-radius:16px">
+            <div class="flex items-start gap-4">
+              <div class="text-3xl mt-0.5">🕒</div>
+              <div>
+                <div class="font-space font-bold text-lg text-violet-300 mb-2">Give It a Few Minutes to Breathe</div>
+                <p class="text-slate-300 text-sm leading-relaxed">
+                  To truly understand MindMirror, please <strong class="text-violet-200">keep it installed and browse normally for a few minutes!</strong>
+                </p>
+                <p class="text-slate-400 text-sm leading-relaxed mt-2">
+                  The extension tracks your habits (like tab hoarding or doomscrolling) <strong class="text-slate-300">in the background</strong> and only intervenes when it detects unhealthy patterns. It won't immediately do anything dramatic the moment you install it — you have to experience it fully to see the AI step in.
+                </p>
+                <div class="mt-3 flex flex-wrap gap-2">
+                  <span class="tag" style="background:rgba(139,92,246,0.15);border-color:rgba(139,92,246,0.3)">Visit social media</span>
+                  <span class="tag" style="background:rgba(139,92,246,0.15);border-color:rgba(139,92,246,0.3)">Multitask between tabs</span>
+                  <span class="tag" style="background:rgba(139,92,246,0.15);border-color:rgba(139,92,246,0.3)">Watch MindMirror react</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+      </div>
+    </div>
+  </section>
+
+  <!-- ─────────────────────────────────────────────── -->
+  <!--  TECH STACK                                     -->
+  <!-- ─────────────────────────────────────────────── -->
+  <section class="relative z-10 py-16 px-6">
+    <div class="max-w-4xl mx-auto">
+      <div class="text-center mb-10 reveal">
+        <h2 class="font-space font-bold text-2xl text-white">Built with</h2>
+      </div>
+      <div class="flex flex-wrap justify-center gap-4 reveal">
+        <div class="glass px-5 py-3 rounded-xl flex items-center gap-2.5 text-sm font-medium text-slate-300">
+          <span class="text-lg">⚡</span> Next.js 14
+        </div>
+        <div class="glass px-5 py-3 rounded-xl flex items-center gap-2.5 text-sm font-medium text-slate-300">
+          <span class="text-lg">🎨</span> Tailwind CSS
+        </div>
+        <div class="glass px-5 py-3 rounded-xl flex items-center gap-2.5 text-sm font-medium text-slate-300">
+          <span class="text-lg">🤖</span> Google Gemini Pro
+        </div>
+        <div class="glass px-5 py-3 rounded-xl flex items-center gap-2.5 text-sm font-medium text-slate-300">
+          <span class="text-lg">🐘</span> Supabase PostgreSQL
+        </div>
+        <div class="glass px-5 py-3 rounded-xl flex items-center gap-2.5 text-sm font-medium text-slate-300">
+          <span class="text-lg">🔌</span> Chrome Extension MV3
+        </div>
+        <div class="glass px-5 py-3 rounded-xl flex items-center gap-2.5 text-sm font-medium text-slate-300">
+          <span class="text-lg">📊</span> Recharts
+        </div>
+        <div class="glass px-5 py-3 rounded-xl flex items-center gap-2.5 text-sm font-medium text-slate-300">
+          <span class="text-lg">🔑</span> Google OAuth 2.0
+        </div>
+        <div class="glass px-5 py-3 rounded-xl flex items-center gap-2.5 text-sm font-medium text-slate-300">
+          <span class="text-lg">💻</span> GitHub GraphQL API
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ─────────────────────────────────────────────── -->
+  <!--  FINAL CTA                                      -->
+  <!-- ─────────────────────────────────────────────── -->
+  <section class="relative z-10 py-24 px-6">
+    <div class="max-w-3xl mx-auto text-center reveal">
+      <!-- Glow orb -->
+      <div class="absolute left-1/2 -translate-x-1/2 w-64 h-64 rounded-full blur-3xl opacity-20 pointer-events-none" style="background:radial-gradient(circle,#7c3aed,#e879f9)"></div>
+
+      <div class="glass-strong p-10 sm:p-16 relative">
+        <h2 class="font-space font-bold text-4xl sm:text-5xl text-white mb-4">
+          Ready to protect your<br/><span class="grad-text">mental health?</span>
+        </h2>
+        <p class="text-slate-400 text-lg mb-8">Install MindMirror now and let AI watch your back while you ship.</p>
+        <div class="flex flex-col sm:flex-row gap-4 justify-center">
+          <a href="MindMirrorExtension.zip" download class="btn-primary text-base py-4 px-10">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+            Download Extension (.zip)
+          </a>
+          <a href="https://github.com/kicha6346/MindMirror" target="_blank" rel="noopener" class="btn-secondary text-base py-4 px-10">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.531 1.032 1.531 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0 1 12 6.844a9.59 9.59 0 0 1 2.504.337c1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.202 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.942.359.31.678.921.678 1.856 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.02 10.02 0 0 0 22 12.017C22 6.484 17.522 2 12 2z"/></svg>
+            View GitHub Repository
+          </a>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ─────────────────────────────────────────────── -->
+  <!--  FOOTER                                         -->
+  <!-- ─────────────────────────────────────────────── -->
+  <footer class="relative z-10 border-t border-white/5 py-8 px-6 text-center">
+    <div class="flex flex-col sm:flex-row items-center justify-between max-w-6xl mx-auto gap-3">
+      <div class="flex items-center gap-2 text-slate-500 text-sm">
+        <div class="w-6 h-6 rounded-lg flex items-center justify-center" style="background:linear-gradient(135deg,#7c3aed,#6366f1)">
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2.5"><circle cx="12" cy="12" r="10"/><path d="M12 8v4l3 3"/></svg>
+        </div>
+        <span class="font-space font-semibold text-slate-300">MindMirror</span>
+        <span>—</span>
+        <span>Built for Hackathon 2026</span>
+      </div>
+      <p class="text-slate-600 text-xs">Protecting developer mental health, one commit at a time. 🧠</p>
+    </div>
+  </footer>
+
+  <!-- ─────────────────────────────────────────────── -->
+  <!--  JS: Scroll reveal + active nav                 -->
+  <!-- ─────────────────────────────────────────────── -->
+  <script>
+    // Intersection Observer for reveal animations
+    const reveals = document.querySelectorAll('.reveal');
+    const revealObserver = new IntersectionObserver((entries) => {
+      entries.forEach(entry => {
+        if (entry.isIntersecting) {
+          entry.target.classList.add('visible');
+          revealObserver.unobserve(entry.target);
+        }
+      });
+    }, { threshold: 0.1, rootMargin: '0px 0px -60px 0px' });
+
+    reveals.forEach(el => revealObserver.observe(el));
+
+    // Sticky nav background change
+    const navbar = document.getElementById('navbar');
+    window.addEventListener('scroll', () => {
+      if (window.scrollY > 60) {
+        navbar.style.background = 'rgba(7,8,15,0.92)';
+      } else {
+        navbar.style.background = 'rgba(7,8,15,0.7)';
+      }
+    });
+
+    // Smooth hero entry
+    document.addEventListener('DOMContentLoaded', () => {
+      document.querySelectorAll('[style*="fade-up"]').forEach((el, i) => {
+        el.style.animationDelay = `${i * 0.12}s`;
+        el.style.animationFillMode = 'both';
+        el.style.opacity = '0';
+      });
+    });
+  </script>
+
+</body>
+</html>
